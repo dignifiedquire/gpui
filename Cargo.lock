@@ -2228,6 +2228,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpui_emoji"
+version = "0.3.0"
+dependencies = [
+ "smallvec",
+ "unicode-properties",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "gpui_http_client"
 version = "0.3.0"
 dependencies = [
@@ -2444,6 +2453,7 @@ dependencies = [
  "dunce",
  "futures",
  "gpui",
+ "gpui_emoji",
  "gpui_renderer_d3d11",
  "gpui_scheduler",
  "gpui_util",
