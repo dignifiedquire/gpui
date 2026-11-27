@@ -2,8 +2,8 @@ use crate::{CompositorGpuHint, DeviceErrorState, WgpuAtlas, WgpuContext};
 use anyhow::{Context as _, Result};
 use bytemuck::{Pod, Zeroable};
 use gpui::{
-    AtlasTextureId, Bounds, DevicePixels, GpuSpecs, PaintedPath, PrimitiveBatch, ScaledPixels,
-    Scene, Size, get_gamma_correction_ratios, quad_depth, quad_depth_scale,
+    AtlasTextureId, Bounds, DevicePixels, DmaBufImport, GpuSpecs, PaintedPath, PrimitiveBatch,
+    ScaledPixels, Scene, Size, get_gamma_correction_ratios, quad_depth, quad_depth_scale,
 };
 use gpui_util::collections::FxHashMap;
 use log::warn;
@@ -236,6 +236,7 @@ struct WgpuRendererCore {
     dual_source_blending: bool,
     transient_attachments: bool,
     adapter_info: wgpu::AdapterInfo,
+    dma_buf: Option<DmaBufImport>,
     depth_texture: Option<DepthTexture>,
     /// Read by the headless renderer to create its render target.
     #[cfg(all(
@@ -1086,21 +1087,7 @@ impl WgpuRenderer {
     /// Returns `None` once GPU resources have been released by `destroy` or a pending
     /// device recovery.
     pub fn gpu_specs(&self) -> Option<GpuSpecs> {
-        let core = self.core()?;
-        let adapter_info = &core.adapter_info;
-        let draws_dma_buf_surfaces = cfg_select! {
-            any(target_os = "linux", target_os = "freebsd") => {
-                crate::dma_buf::imports_dma_bufs(&core.resources.device)
-            }
-            _ => false,
-        };
-        Some(GpuSpecs {
-            is_software_emulated: adapter_info.device_type == wgpu::DeviceType::Cpu,
-            device_name: adapter_info.name.clone(),
-            driver_name: adapter_info.driver.clone(),
-            driver_info: adapter_info.driver_info.clone(),
-            draws_dma_buf_surfaces,
-        })
+        self.core().map(WgpuRendererCore::gpu_specs)
     }
 
     pub fn max_texture_size(&self) -> u32 {
@@ -1322,6 +1309,7 @@ impl WgpuRendererCore {
             dual_source_blending,
             transient_attachments: context.supports_transient_attachments(),
             adapter_info: context.adapter.get_info(),
+            dma_buf: context.dma_buf().cloned(),
             depth_texture: None,
             #[cfg(all(
                 not(target_family = "wasm"),
@@ -1334,6 +1322,17 @@ impl WgpuRendererCore {
 
     fn resources(&self) -> &WgpuResources {
         &self.resources
+    }
+
+    fn gpu_specs(&self) -> GpuSpecs {
+        let adapter_info = &self.adapter_info;
+        GpuSpecs {
+            is_software_emulated: adapter_info.device_type == wgpu::DeviceType::Cpu,
+            device_name: adapter_info.name.clone(),
+            driver_name: adapter_info.driver.clone(),
+            driver_info: adapter_info.driver_info.clone(),
+            dma_buf: self.dma_buf.clone(),
+        }
     }
 
     fn rebuild_pipelines(
@@ -2670,6 +2669,10 @@ impl WgpuHeadlessRenderer {
             #[cfg(feature = "bench-support")]
             gpu_frame_profiler,
         })
+    }
+
+    pub fn gpu_specs(&self) -> GpuSpecs {
+        self.core.gpu_specs()
     }
 
     fn ensure_render_target(&mut self, size: Size<DevicePixels>) -> anyhow::Result<()> {

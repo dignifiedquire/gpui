@@ -1002,7 +1002,7 @@ impl D3D11Renderer {
             device_name,
             driver_name,
             driver_info: driver_version,
-            draws_dma_buf_surfaces: false,
+            dma_buf: None,
         })
     }
 
