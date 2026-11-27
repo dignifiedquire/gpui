@@ -115,7 +115,7 @@ impl ImportedFrames {
 }
 
 /// Returns whether `device` can import DMA-BUFs through its enabled Vulkan extensions.
-fn imports_dma_bufs(device: &wgpu::Device) -> bool {
+pub(crate) fn imports_dma_bufs(device: &wgpu::Device) -> bool {
     // SAFETY: the guard only lends the device's list of enabled extensions.
     let Some(device) = (unsafe { device.as_hal::<wgpu::hal::api::Vulkan>() }) else {
         return false;
