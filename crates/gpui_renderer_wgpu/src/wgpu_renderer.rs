@@ -1332,6 +1332,8 @@ impl WgpuRendererCore {
             driver_name: adapter_info.driver.clone(),
             driver_info: adapter_info.driver_info.clone(),
             dma_buf: self.dma_buf.clone(),
+            #[cfg(target_os = "windows")]
+            d3d11: None,
         }
     }
 
