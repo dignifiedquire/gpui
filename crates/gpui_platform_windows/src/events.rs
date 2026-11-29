@@ -29,6 +29,7 @@ pub(crate) const WM_GPUI_FORCE_UPDATE_WINDOW: u32 = WM_GPUI_DOCK_MENU_ACTION + 1
 pub(crate) const WM_GPUI_KEYBOARD_LAYOUT_CHANGED: u32 = WM_GPUI_FORCE_UPDATE_WINDOW + 1;
 pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_GPUI_KEYBOARD_LAYOUT_CHANGED + 1;
 pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_GPUI_GPU_DEVICE_LOST + 1;
+pub(crate) const WM_GPUI_START_DRAG: u32 = WM_GPUI_PRESENTABILITY_CHANGED + 1;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
 
@@ -159,7 +160,7 @@ impl WindowsWindowInner {
             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
             WM_GETOBJECT => self.handle_wm_getobject(wparam, lparam),
             WM_GPUI_PRESENTABILITY_CHANGED => self.handle_presentability_changed(wparam),
-            WM_GPUI_CURSOR_STYLE_CHANGED | WM_GPUI_FORCE_UPDATE_WINDOW => {
+            WM_GPUI_CURSOR_STYLE_CHANGED | WM_GPUI_FORCE_UPDATE_WINDOW | WM_GPUI_START_DRAG => {
                 self.handle_gpui_events(handle, msg, wparam, lparam)
             }
             #[cfg(feature = "d3d11")]
@@ -1341,8 +1342,29 @@ impl WindowsWindowInner {
             WM_GPUI_FORCE_UPDATE_WINDOW => self.draw_window(handle, true),
             #[cfg(feature = "d3d11")]
             WM_GPUI_GPU_DEVICE_LOST => self.handle_device_lost(lparam),
+            WM_GPUI_START_DRAG => self.handle_start_drag(handle),
             _ => unreachable!(),
         }
+    }
+
+    /// Runs the drag of files that `start_external_drag` posted, then ends
+    /// GPUI's drag.
+    fn handle_start_drag(&self, handle: HWND) -> Option<isize> {
+        let Some(paths) = self.state.file_drag.start() else {
+            return Some(0);
+        };
+        match drag_source::file_data_object(&paths)
+            .and_then(|data_object| drag_source::drag(handle, &data_object))
+        {
+            Ok(effect) => log::debug!("File drag ended with effect {}", effect.0),
+            Err(err) => log::warn!("Failed to drag files out of the window: {err:#}"),
+        }
+        self.state.file_drag.end();
+        if let Some(mut func) = self.state.callbacks.input.take() {
+            func(PlatformInput::FileDrop(FileDropEvent::Ended));
+            self.state.callbacks.input.set(Some(func));
+        }
+        Some(0)
     }
 
     #[cfg(feature = "d3d11")]

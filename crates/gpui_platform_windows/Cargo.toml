@@ -74,6 +74,9 @@ windows-registry.workspace = true
 workspace = true
 optional = true
 
+[target.'cfg(target_os = "windows")'.dev-dependencies]
+tempfile.workspace = true
+
 [package.metadata.cargo-shear]
 ignored = ["scap"]
 

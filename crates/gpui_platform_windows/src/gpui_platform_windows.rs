@@ -7,6 +7,7 @@ mod direct_manipulation;
 mod direct_write;
 mod dispatcher;
 mod display;
+mod drag_source;
 mod events;
 mod graphics;
 mod keyboard;
