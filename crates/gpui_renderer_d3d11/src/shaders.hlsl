@@ -257,6 +257,17 @@ float2 to_tile_position(float2 unit_vertex, AtlasTile tile) {
     return (float2(tile.bounds.origin) + unit_vertex * float2(tile.bounds.size)) / atlas_size;
 }
 
+// Keeps a linear sample half a texel inside its tile. A sprite drawn larger
+// than its tile, or between device pixels, otherwise blends in the edge of
+// whatever sits beside it in the atlas.
+float2 clamp_to_tile(float2 tile_position, AtlasTile tile) {
+    float2 atlas_size;
+    t_sprite.GetDimensions(atlas_size.x, atlas_size.y);
+    float2 tile_origin = float2(tile.bounds.origin);
+    float2 tile_end = tile_origin + float2(tile.bounds.size);
+    return clamp(tile_position, (tile_origin + 0.5) / atlas_size, (tile_end - 0.5) / atlas_size);
+}
+
 // Selects corner radius based on quadrant.
 float pick_corner_radius(float2 center_to_point, Corners corner_radii) {
     if (center_to_point.x < 0.) {
@@ -1405,12 +1416,14 @@ PolychromeSpriteFragmentInput polychrome_sprite_vertex(uint vertex_id: SV_Vertex
 }
 
 float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Target {
-    float4 color = t_sprite.Sample(s_sprite, input.tile_position);
+    // The tile clamps the sample even on the simple path, so the sprite loads
+    // before the flag is checked.
+    PolychromeSprite sprite = poly_sprites[input.sprite_id & ~SIMPLE_PRIMITIVE_FLAG];
+    float4 color = t_sprite.Sample(s_sprite, clamp_to_tile(input.tile_position, sprite.tile));
     if ((input.sprite_id & SIMPLE_PRIMITIVE_FLAG) != 0u) {
         return float4(color.rgb, color.a * input.opacity);
     }
 
-    PolychromeSprite sprite = poly_sprites[input.sprite_id];
     if (sprite.grayscale != 0u) {
         color.rgb = dot(color.rgb, GRAYSCALE_FACTORS);
     }
